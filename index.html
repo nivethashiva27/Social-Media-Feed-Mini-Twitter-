@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Mini Twitter Feed</title>
+  <style>
+    body {
+      font-family: "Poppins", sans-serif;
+      margin: 0;
+      padding: 0;
+      background: #f5f7fa;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    header {
+      width: 100%;
+      background: #1da1f2;
+      color: white;
+      padding: 15px;
+      text-align: center;
+      font-size: 22px;
+      font-weight: bold;
+    }
+    .feed {
+      max-width: 600px;
+      width: 100%;
+      margin: 20px;
+    }
+    .post {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+      padding: 15px;
+    }
+    .post h4 {
+      margin: 0;
+      color: #333;
+    }
+    .post p {
+      margin: 10px 0;
+      color: #555;
+    }
+    .actions {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 10px;
+    }
+    .actions button {
+      border: none;
+      background: none;
+      cursor: pointer;
+      font-size: 14px;
+      color: #1da1f2;
+    }
+    .actions button:hover {
+      text-decoration: underline;
+    }
+    .comments {
+      margin-top: 10px;
+      border-top: 1px solid #eee;
+      padding-top: 10px;
+    }
+    .comment {
+      font-size: 14px;
+      margin: 5px 0;
+      color: #444;
+    }
+    .comment-form {
+      display: flex;
+      margin-top: 10px;
+    }
+    .comment-form input {
+      flex: 1;
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+    .comment-form button {
+      margin-left: 8px;
+      padding: 8px 12px;
+      border: none;
+      background: #1da1f2;
+      color: white;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .comment-form button:hover {
+      background: #0d8de0;
+    }
+    .error {
+      color: red;
+      text-align: center;
+      margin: 20px 0;
+    }
+    footer {
+      margin: 20px;
+      font-size: 14px;
+      color: #888;
+    }
+  </style>
+</head>
+<body>
+  <header>Mini Twitter Feed</header>
+  <div class="feed" id="feed"></div>
+  <div class="error" id="error"></div>
+  <footer>Powered by JSONPlaceholder API</footer>
+
+  <script>
+    class Post {
+      constructor({id, user, content, likes = 0, comments = []}) {
+        this.id = id;
+        this.user = user;
+        this.content = content;
+        this.likes = likes;
+        this.comments = comments;
+      }
+    }
+
+    class Feed {
+      constructor(containerId) {
+        this.container = document.getElementById(containerId);
+        this.posts = JSON.parse(localStorage.getItem("posts")) || [];
+        this.render();
+      }
+
+      addPost(post) {
+        this.posts.push(post);
+        this.save();
+        this.render();
+      }
+
+      likePost(id) {
+        const post = this.posts.find(p => p.id === id);
+        if (post) {
+          post.likes++;
+          this.save();
+          this.render();
+        }
+      }
+
+      addComment(id, commentText, user) {
+        const post = this.posts.find(p => p.id === id);
+        if (post) {
+          post.comments.push(`${user}: ${commentText}`);
+          this.save();
+          this.render();
+        }
+      }
+
+      save() {
+        localStorage.setItem("posts", JSON.stringify(this.posts));
+      }
+
+      render() {
+        this.container.innerHTML = "";
+        this.posts.forEach(({id, user, content, likes, comments}) => {
+          const postCard = document.createElement("div");
+          postCard.className = "post";
+          postCard.innerHTML = `
+            <h4>${user}</h4>
+            <p>${content}</p>
+            <div class="actions">
+              <button onclick="feed.likePost(${id})">❤️ ${likes}</button>
+              <button onclick="toggleCommentForm(${id})">💬 Comment</button>
+            </div>
+            <div class="comments">
+              ${comments.map(c => `<div class="comment">${c}</div>`).join("")}
+              <form class="comment-form" id="form-${id}" onsubmit="submitComment(event, ${id})" style="display:none;">
+                <input type="text" placeholder="Write a comment..." required>
+                <button type="submit">Post</button>
+              </form>
+            </div>
+          `;
+          this.container.appendChild(postCard);
+        });
+      }
+    }
+
+    // Toggle comment input
+    function toggleCommentForm(id) {
+      const form = document.getElementById(`form-${id}`);
+      form.style.display = form.style.display === "none" ? "flex" : "none";
+    }
+
+    // Submit comment
+    function submitComment(event, id) {
+      event.preventDefault();
+      const input = event.target.querySelector("input");
+      const commentText = input.value;
+      const user = sessionStorage.getItem("user") || "Guest";
+      feed.addComment(id, commentText, user);
+      input.value = "";
+    }
+
+    // Load user into sessionStorage
+    if (!sessionStorage.getItem("user")) {
+      sessionStorage.setItem("user", "User" + Math.floor(Math.random() * 1000));
+    }
+
+    // Initialize feed
+    const feed = new Feed("feed");
+
+    // Fetch posts from API with async/await
+    async function loadPosts() {
+      try {
+        const res = await fetch("https://jsonplaceholder.typicode.com/posts?_limit=5&_page=1");
+        if (!res.ok) throw new Error("Failed to load posts");
+        const data = await res.json();
+        data.forEach(({id, title, body, userId}) => {
+          if (!feed.posts.some(p => p.id === id)) {
+            feed.addPost(new Post({
+              id,
+              user: "User" + userId,
+              content: body,
+              likes: 0,
+              comments: []
+            }));
+          }
+        });
+      } catch (err) {
+        document.getElementById("error").innerText = "⚠️ Error loading posts!";
+      }
+    }
+
+    loadPosts();
+
+    // Infinite scroll with IntersectionObserver
+    let page = 2;
+    const observer = new IntersectionObserver(async entries => {
+      if (entries[0].isIntersecting) {
+        try {
+          const res = await fetch(`https://jsonplaceholder.typicode.com/posts?_limit=5&_page=${page}`);
+          if (!res.ok) throw new Error("API Failed");
+          const data = await res.json();
+          data.forEach(({id, body, userId}) => {
+            feed.addPost(new Post({
+              id,
+              user: "User" + userId,
+              content: body,
+              likes: 0,
+              comments: []
+            }));
+          });
+          page++;
+        } catch (err) {
+          document.getElementById("error").innerText = "⚠️ Cannot load more posts!";
+        }
+      }
+    }, {threshold: 1});
+
+    observer.observe(document.querySelector("footer"));
+  </script>
+</body>
+</html>
